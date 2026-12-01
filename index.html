@@ -408,7 +408,6 @@
           activeSessionPassword = passInput;
           document.getElementById("app-pass-input").value = "";
 
-          // Terapkan Nama Admin & Tema yang dibaca langsung dari tab Config_Log Spreadsheet
           if (json.preferences) {
             if (json.preferences.lastAdmin) {
               document.getElementById("nama-admin").value = json.preferences.lastAdmin;
@@ -459,7 +458,6 @@
       const nextTheme = currentTheme === "dark" ? "light" : "dark";
       applyTheme(nextTheme);
 
-      // Simpan pilihan tema langsung ke tab Config_Log di Spreadsheet
       if (activeSessionPassword && activeGasUrl) {
         const adminName = document.getElementById("nama-admin").value.trim();
         fetch(activeGasUrl, {
@@ -715,6 +713,23 @@
       }
     }
 
+    function extractRowData(item) {
+      // Ambil semua nilai kolom dalam 1 baris tanpa peduli nama headernya
+      const values = Object.values(item).map(v => String(v || "").trim());
+
+      // Cari nilai yang berupa 10-16 digit angka (NIK KTP)
+      const nikFound = values.find(v => /^\d{10,16}$/.test(v.replace(/^'/, ""))) || "";
+
+      return {
+        timestamp: item["Timestamp"] || values[0] || "-",
+        admin: item["Nama Admin"] || values[1] || "-",
+        nama: item["Nama Anggota"] || values[2] || "-",
+        nik: nikFound.replace(/^'/, ""),
+        remId: item["Hasil Remarks Identitas"] || values[4] || "-",
+        remKend: item["Hasil Remarks Kendaraan"] || values[5] || "-"
+      };
+    }
+
     function filterDataByNik() {
       const inputEl = document.getElementById("search-nik-input");
       const keyword = inputEl.value.replace(/\D/g, "");
@@ -734,10 +749,9 @@
         return;
       }
 
-      const matches = allRecords.filter(item => {
-        const nikValue = (item["NIK KTP Anggota"] || item["nik ktp anggota"] || "").toString().trim();
-        return nikValue.includes(keyword);
-      });
+      const matches = allRecords
+        .map(extractRowData)
+        .filter(rec => rec.nik.includes(keyword));
 
       statusInfo.innerHTML = `Ditemukan <strong>${matches.length}</strong> data untuk NIK KTP mengandung <code class="bg-blue-50 px-1.5 py-0.5 rounded font-mono text-blue-700">${keyword}</code>`;
 
@@ -751,13 +765,13 @@
         return;
       }
 
-      container.innerHTML = matches.map((row, idx) => {
-        const nik = escapeHtml(row["NIK KTP Anggota"] || "-");
-        const nama = escapeHtml(row["Nama Anggota"] || "-");
-        const admin = escapeHtml(row["Nama Admin"] || "-");
-        const time = escapeHtml(row["Timestamp"] || "-");
-        const remId = escapeHtml(row["Hasil Remarks Identitas"] || "-");
-        const remKend = escapeHtml(row["Hasil Remarks Kendaraan"] || "-");
+      container.innerHTML = matches.map((rec, idx) => {
+        const nik = escapeHtml(rec.nik || "-");
+        const nama = escapeHtml(rec.nama);
+        const admin = escapeHtml(rec.admin);
+        const time = escapeHtml(rec.timestamp);
+        const remId = escapeHtml(rec.remId);
+        const remKend = escapeHtml(rec.remKend);
 
         return `
           <div class="glass-card rounded-2xl p-5 fade-in">
@@ -797,13 +811,13 @@
     }
 
     function copyRemarkText(index, nikKeyword) {
-      const matches = allRecords.filter(item =>
-        (item["NIK KTP Anggota"] || "").toString().includes(nikKeyword)
-      );
+      const matches = allRecords
+        .map(extractRowData)
+        .filter(rec => rec.nik.includes(nikKeyword));
       const item = matches[index];
       if (!item) return;
 
-      const text = `Nama Anggota: ${item["Nama Anggota"]}\nNIK KTP: ${item["NIK KTP Anggota"]}\nRemarks Identitas: ${item["Hasil Remarks Identitas"]}\nRemarks Kendaraan: ${item["Hasil Remarks Kendaraan"]}\nAdmin: ${item["Nama Admin"]}`;
+      const text = `Nama Anggota: ${item.nama}\nNIK KTP: ${item.nik}\nRemarks Identitas: ${item.remId}\nRemarks Kendaraan: ${item.remKend}\nAdmin: ${item.admin}`;
       navigator.clipboard.writeText(text).then(() => {
         showToast("Hasil remarks berhasil disalin!", "success");
       });
